@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Kevin e o Queijo do Gigante</title>
+<meta name="claude:search" content="Jogo de plataforma 2D em que a raposa Kevin, de roupa azul, pega queijos e pula em galos ao longo de dez fases num estádio. Funciona no teclado e em botões de toque.">
+<style>
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+body{margin:0;background:#0d2457;color:#fff;font:15px system-ui,sans-serif;text-align:center;-webkit-user-select:none;user-select:none}
+main{max-width:800px;margin:auto;padding:6px}
+canvas{width:100%;border-radius:12px}
+#ctl{display:flex;justify-content:space-between;touch-action:none;-webkit-touch-callout:none}
+button{width:76px;height:76px;margin:4px;border:0;border-radius:50%;background:#ffd23c;color:#0d2457;font:800 20px system-ui;touch-action:none}
+@media (orientation:landscape) and (pointer:coarse){canvas{max-width:calc((100vh - 110px)*2)}p{display:none}}
+html,body{height:100%;overflow:hidden}
+main{max-width:none;height:100%;padding:0;display:flex;align-items:center;justify-content:center}
+p{display:none}
+canvas{width:min(100vw,200vh);max-width:100%!important;max-height:100%;aspect-ratio:2/1;border-radius:0}
+#ctl{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));opacity:.8}
+#tela{position:fixed;right:8px;top:calc(48px + env(safe-area-inset-top,0px));width:auto;height:auto;border-radius:10px;padding:8px 10px;font-size:14px}
+body{touch-action:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#ctl{left:calc(12px + env(safe-area-inset-left,0px));right:calc(12px + env(safe-area-inset-right,0px));align-items:flex-end;pointer-events:none;opacity:1}
+#ctl button{pointer-events:auto;width:clamp(72px,19vmin,100px);height:clamp(72px,19vmin,100px);margin:5px;font-size:30px;background:#ffd23c99;border:3px solid #fff}
+#ctl [data-k=p]{width:clamp(96px,26vmin,130px);height:clamp(96px,26vmin,130px);font-size:22px}
+#ctl button.on{background:#ffd23c;transform:scale(.9)}
+</style>
+</head>
+<body>
+<main>
+<canvas id="c" width="1600" height="800"></canvas>
+<button id="tela">⛶ Tela cheia</button>
+<div id="ctl" oncontextmenu="return false"><div><button data-k="e">◀</button><button data-k="d">▶</button></div><button data-k="p">PULO</button></div>
+<p>Setas ou A/D para andar, espaço ou seta para cima para pular e começar.</p>
+</main>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d'),K={};x.scale(2,2);
+const tela=document.getElementById('tela'),raiz=document.documentElement;
+if(!raiz.requestFullscreen)tela.hidden=true;
+tela.onclick=()=>{tela.blur();if(document.fullscreenElement)document.exitFullscreen();else raiz.requestFullscreen().then(()=>screen.orientation.lock('landscape')).catch(()=>{})};
+let fase=0,vidas=3,pontos=0,estado='inicio',t=0,J,chao,plat,queijos,galos,fim,cam,semente,solto=true;
+const rnd=()=>(semente=(semente*16807)%2147483647)/2147483647;
+const nomes=['Gramado','Escadaria da torcida','Plataformas móveis','Gramado escorregadio','Galos voadores'];
+const ceus=['#79c8ff','#ffb36b','#a9e6d8','#c9dcf5','#d7a6e8','#1c2b66','#4a1f4f','#12403f','#33415c','#0b0f2e'];
+let tipo=0,pips=[];
+function estouro(a,b){for(let i=0;i<14;i++)pips.push({x:a,y:b,vx:Math.random()*8-4,vy:-3-Math.random()*7,vida:70})}
+function milho(a,b,s=5){O('#fff6d5',a-s*.7,b,s);O('#fff6d5',a+s*.7,b,s);O('#ffe58a',a,b-s*.7,s)}
+function montar(){semente=77+fase*991;tipo=fase%5;chao=[{x:0,w:500,y:340}];plat=[];queijos=[];galos=[];
+ let px=500;const total=2200+fase*300;
+ for(let i=0;px<total;i++){
+  if(tipo==2){plat.push({x:px+70,base:px+70,amp:50,w:90,y:320});queijos.push({x:px+115,y:260});px+=230}else px+=80+Math.min(70,fase*8)+rnd()*15;
+  const w=tipo==1?480:360+rnd()*180;chao.push({x:px,w,y:340});
+  const a=px+80+rnd()*60;plat.push({x:a,w:130,y:240});
+  for(let k=0;k<3;k++)queijos.push({x:a+25+k*40,y:215});
+  if(tipo==1){plat.push({x:a+170,w:110,y:170});queijos.push({x:a+200,y:145},{x:a+245,y:145})}
+  if(i==1||i==3)queijos.push({x:a+65,y:180,grande:true});
+  galos.push({x:px+w-60,y:340,min:px+40,max:px+w-30,v:-(1+fase*.18)});
+  for(let k=0;k<Math.min(2,Math.floor(fase/3));k++)galos.push({x:px+150+k*110,y:340,min:px+40,max:px+w-30,v:(k%2?-1:1)*(.8+k*.5+fase*.08)});
+  queijos.push({x:a+65,y:315,pipoca:true});
+  if(tipo==4||(fase>4&&i%2))galos.push({x:px+w/2,y:300,min:px+20,max:px+w-20,v:1+fase*.12,voa:true});
+  px+=w}
+ pips=[];fim=px-70;J={x:60,y:340,vy:0,vx:0,dir:1,grande:false,inv:0,no:true};cam=0}
+const vices=['Vice da Copa do Brasil 2024','Vice da Sul-Americana 2025','Vice da Sul-Americana 2026','Vice da Libertadores 2024','Vice do Brasileirão 1977','Vice do Brasileirão 1980','Vice do Brasileirão 1999','Vice do Brasileirão 2012','Vice do Brasileirão 2015','Vice da Copa do Brasil 2016'];let nvice=0,aviso='',tAviso=0,som;
+const ligar=()=>{const A=window.AudioContext||window.webkitAudioContext;if(!A)return;som=som||new A();som.resume()};
+addEventListener('pointerdown',ligar);addEventListener('keydown',ligar);addEventListener('touchend',ligar);
+function nota(f1,f2,quando,dur,tipo){if(!som)return;const o=som.createOscillator(),g=som.createGain(),i=som.currentTime+quando;o.type=tipo;o.frequency.setValueAtTime(f1,i);o.frequency.exponentialRampToValueAtTime(f2,i+dur);g.gain.setValueAtTime(.09,i);g.gain.exponentialRampToValueAtTime(.001,i+dur);o.connect(g);g.connect(som.destination);o.start(i);o.stop(i+dur)}
+const guincho=()=>{nota(1400,2400,0,.08,'sine');nota(1800,2800,.09,.07,'sine')};
+const cocorico=()=>{nota(500,700,0,.12,'sawtooth');nota(700,720,.15,.1,'sawtooth');nota(900,500,.29,.45,'sawtooth')};
+const morte=()=>{nota(1100,180,0,.4,'sawtooth');nota(800,120,.05,.35,'square');for(let i=0;i<6;i++)nota(300+i*90,80,.12+i*.07,.04,'square')};
+function perder(){vidas--;if(vidas<=0){estado='perdeu';return}montar()}
+function passo(){if(!K.p)solto=true;
+ if(estado!='jogo'){if(K.p&&solto){solto=false;if(estado=='passou')fase++;else{fase=0;pontos=0;vidas=3}montar();estado='jogo'}return}
+ t++;if(tAviso)tAviso--;for(const m of pips){m.x+=m.vx;m.y+=m.vy;m.vy+=.4;m.vida--}pips=pips.filter(m=>m.vida>0);if(t%240==0&&galos.some(g=>Math.abs(g.x-J.x)<400))cocorico();const vx=K.e?-4.6:K.d?4.6:0;if(vx)J.dir=Math.sign(vx);J.vx=tipo==3?J.vx*.93+vx*.07:vx;J.x=Math.max(20,J.x+J.vx);
+ for(const s of plat)if(s.amp){const nx=s.base+Math.sin(t*.025)*s.amp;if(J.no&&J.pe==s)J.x+=nx-s.x;s.x=nx}
+ if(K.p&&solto&&J.no){J.vy=-13;J.no=false;solto=false;guincho()}
+ const antes=J.y;J.vy=Math.min(12,J.vy+.6);J.y+=J.vy;J.no=false;
+ for(const s of chao.concat(plat))if(J.vy>=0&&antes<=s.y&&J.y>=s.y&&J.x+12>s.x&&J.x-12<s.x+s.w){J.y=s.y;J.vy=0;J.no=true;J.pe=s}
+ if(J.y>460)return perder();
+ const h=J.grande?60:44;if(J.inv)J.inv--;
+ queijos=queijos.filter(q=>{if(Math.abs(q.x-J.x)<28&&q.y>J.y-h-16&&q.y<J.y+10){if(q.grande){J.grande=true;pontos+=500;aviso=vices[nvice++%vices.length];tAviso=180;cocorico()}else pontos+=q.pipoca?50:10;guincho();return false}return true});
+ for(const g of galos){if(g.voa)g.y=285+Math.sin(t*.05+g.min)*45;g.x+=g.v;if(g.x<g.min||g.x>g.max)g.v*=-1;
+  if(Math.abs(g.x-J.x)<30&&J.y>g.y-36&&J.y-h<g.y){
+   if(J.vy>0&&antes<g.y-18){g.morto=true;J.vy=-9;pontos+=100;estouro(g.x,g.y-25);morte()}
+   else if(!J.inv){if(J.grande){J.grande=false;J.inv=90}else return perder()}}}
+ galos=galos.filter(g=>!g.morto);
+ cam=Math.max(0,J.x-300);
+ if(J.x>=fim)estado=fase==9?'campeao':'passou'}
+const R=(cor,a,b,w,h)=>{x.fillStyle=cor;x.fillRect(a,b,w,h)};
+const O=(cor,a,b,rx,ry=rx)=>{x.fillStyle=cor;x.beginPath();x.ellipse(a,b,rx,ry,0,0,7);x.fill();x.strokeStyle='#1b1b2e';x.lineWidth=2;x.stroke()};
+const P=(cor,...v)=>{x.fillStyle=cor;x.beginPath();x.moveTo(v[0],v[1]);for(let i=2;i<v.length;i+=2)x.lineTo(v[i],v[i+1]);x.closePath();x.fill();x.strokeStyle='#1b1b2e';x.lineWidth=2;x.stroke()};
+function T(s,y,z=22,a=400){x.font=`900 ${z}px system-ui`;x.textAlign='center';x.lineWidth=5;x.lineJoin='round';x.strokeStyle='#0d2457';x.strokeText(s,a,y);x.fillStyle='#fff';x.fillText(s,a,y)}
+function estadio(){const noite=fase>4;R(ceus[fase],0,0,800,400);if(fase==3||fase==8)for(let i=0;i<50;i++)R('#fff9',(i*97+t*3)%800,(i*53+t*7)%290,2,9);
+ const o=-(cam*.25)%400;
+ for(let a=o-400;a<900;a+=400){O('#c9ced8',a+200,210,260,80);R('#e8ebf2',a,190,400,100);
+  for(let i=0;i<8;i++)P('#aab1c0',a+i*50+8,290,a+i*50+22,165,a+i*50+34,165,a+i*50+40,290);
+  R('#3b4a7a',a,235,400,40);for(let i=0;i<40;i++)R(['#2456d6','#fff','#2456d6','#ffd23c'][i%4],a+i*10+2,241+(i*7+(t>>4))%3*9,6,6);
+  R('#666f85',a+60,70,8,110);R(noite?'#fff6b0':'#dfe6f5',a+40,55,48,24)}
+ R('#3fa452',0,290,800,110)}
+function rato(){if(J.inv%10>5)return;const s=J.grande?1.35:1,anda=(K.e||K.d)&&J.no?Math.sin(t*.4)*6:0;
+ x.save();x.translate(J.x-cam,J.y);x.scale(J.dir*s,s);
+ P('#e8701c',-8,-12,-26,-6,-42,-22,-38,-38,-22,-28);P('#fff',-42,-22,-38,-38,-30,-31,-34,-20);
+ O('#3a2418',-7+anda,-3,8,4);O('#3a2418',9-anda,-3,8,4);
+ O('#1f4fd1',0,-16,13,13);R('#fff',-12,-19,24,4);
+ P('#e8701c',-12,-38,-10,-58,0,-42);P('#e8701c',2,-42,12,-57,14,-37);
+ O('#e8701c',2,-32,14,12);P('#e8701c',8,-38,29,-28,10,-23);P('#fff',0,-27,28,-28,10,-21);
+ O('#222',29,-28,3);O('#fff',7,-35,4,5);O('#222',8,-35,2);x.restore()}
+function galo(g){const a=g.x-cam,d=Math.sign(g.v),p=Math.sin(t*.3)*3;
+ R('#e8a21c',a-9+p,g.y-10,4,10);R('#e8a21c',a+5-p,g.y-10,4,10);
+ P('#111',a-d*10,g.y-24,a-d*30,g.y-42,a-d*24,g.y-16);O('#f4f1ea',a,g.y-20,16,13);O('#222',a-d*3,g.y-19,9,7);
+ O('#f4f1ea',a+d*11,g.y-34,10);O('#d92b2b',a+d*9,g.y-45,6,5);P('#ffb51f',a+d*18,g.y-38,a+d*30,g.y-33,a+d*18,g.y-30);
+ O('#222',a+d*14,g.y-36,2)}
+function queijo(q){if(q.pipoca){const a=q.x-cam;P('#fff',a-12,q.y-4,a+12,q.y-4,a+8,q.y+20,a-8,q.y+20);R('#d92b2b',a-6,q.y-3,4,22);R('#d92b2b',a+3,q.y-3,4,22);milho(a-6,q.y-7);milho(a+6,q.y-8);return}const a=q.x-cam,s=q.grande?1.8:1,y=q.y+Math.sin(t*.1+q.x)*3;
+ P('#ffd23c',a-13*s,y+9*s,a+13*s,y+9*s,a+13*s,y-4*s,a-13*s,y+2*s);P('#ffe98a',a-13*s,y+2*s,a+13*s,y-4*s,a+2*s,y-11*s);O('#d99a12',a-3*s,y+5*s,2.5*s);O('#d99a12',a+7*s,y+2*s,2*s)}
+function desenhar(){estadio();
+ for(const s of chao){R('#8a5a35',s.x-cam,340,s.w,60);R(tipo==3?'#cdeeff':'#2fbf4a',s.x-cam,340,s.w,14);R('#fff',s.x-cam,353,s.w,2)}
+ for(const s of plat){R('#1f4fd1',s.x-cam,s.y,s.w,18);R('#fff',s.x-cam,s.y+3,s.w,4)}
+ const f=fim-cam;R('#fff',f,210,7,130);R('#fff',f+60,210,7,130);R('#fff',f,210,67,7);for(let i=1;i<6;i++){R('#fff8',f+i*11,217,1,123);R('#fff8',f+7,217+i*20,53,1)}
+ queijos.forEach(queijo);galos.forEach(galo);rato();for(const m of pips)milho(m.x-cam,m.y);
+ if(tAviso){R('#000c',150,50,500,70);T('🏆 Galo:',76,18);T(aviso,106,26)}
+ T(`Fase ${fase+1}/10   Vidas ${vidas}   Queijo ${pontos}`,28,20);if(estado=='jogo')T(nomes[tipo],390,16);
+ const m={inicio:'Kevin e o Queijo do Gigante',passou:'Gol! Fase vencida',perdeu:'Fim de jogo',campeao:'Kevin campeão no Gigante!'}[estado];
+ if(m){R('#0d2457cc',0,100,800,130);T(m,155,38);T('Aperte PULO para continuar',205,20)}}
+const dedos=new Map(),botoes=[...document.querySelectorAll('[data-k]')];
+function atualizar(){const meio=botoes[1].getBoundingClientRect().left;
+ const ativos=new Set([...dedos.values()].map(([px])=>px>innerWidth/2?'p':px<meio?'e':'d'));
+ for(const b of botoes){const k=b.dataset.k,v=ativos.has(k);if(v&&!K[k]&&navigator.vibrate)navigator.vibrate(12);K[k]=v;b.classList.toggle('on',v)}}
+addEventListener('pointerdown',e=>{if(e.target.id=='tela')return;e.preventDefault();dedos.set(e.pointerId,[e.clientX]);atualizar()});
+addEventListener('pointermove',e=>{if(dedos.has(e.pointerId)){dedos.set(e.pointerId,[e.clientX]);atualizar()}});
+for(const ev of['pointerup','pointercancel'])addEventListener(ev,e=>{if(dedos.delete(e.pointerId))atualizar()});
+addEventListener('blur',()=>{dedos.clear();atualizar()});
+addEventListener('contextmenu',e=>e.preventDefault());
+const tecla=(e,v)=>{const k={ArrowLeft:'e',a:'e',ArrowRight:'d',d:'d',ArrowUp:'p',' ':'p',w:'p'}[e.key];if(k){K[k]=v;e.preventDefault()}};
+addEventListener('keydown',e=>tecla(e,true));addEventListener('keyup',e=>tecla(e,false));
+montar();let ant=0,ac=0;
+requestAnimationFrame(function loop(ms){ac+=Math.min(100,ms-ant);ant=ms;while(ac>=16.6){passo();ac-=16.6}desenhar();requestAnimationFrame(loop)});
+</script>
+</body>
+</html>
